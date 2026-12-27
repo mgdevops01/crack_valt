@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaderboard · Crack the Vault</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- PHP: protected page. Without $_SESSION['user_id'], redirect to login.php (FR8) -->
+  <header class="topbar">
+    <a href="game.html" class="brand"><span class="brand-icon"></span>CRACK THE VAULT</a>
+    <nav class="nav">
+      <a href="game.html">Play</a>
+      <a href="leaderboard.html" class="active">Leaderboard</a>
+      <span class="user">Signed in as <strong>amina</strong></span>
+      <a href="logout.php" class="btn btn-ghost btn-small">Log out</a>
+    </nav>
+  </header>
+
+  <main class="container">
+
+    <section class="page-head">
+      <h1>Top safecrackers</h1>
+      <p>The ten highest scores, ranked by score, then level, then username.</p>
+    </section>
+
+    <!-- PHP: the logged-in player's own rank -->
+    <div class="my-rank">
+      <p>You are ranked <strong>#4</strong> with 240 points.</p>
+      <a href="game.html" class="btn btn-primary btn-small">Keep playing</a>
+    </div>
+
+    <div class="card table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Player</th>
+            <th class="num">Level</th>
+            <th class="num">Vaults opened</th>
+            <th class="num">Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- PHP: foreach over the top ten rows (FR19, FR20).
+               Ranks 1 to 3 get class "top" on the rank badge.
+               The logged-in player's row gets class "me" and the label "(you)" (FR21). -->
+          <tr><td><span class="rank top">1</span></td><td>baraka</td><td class="num">6</td><td class="num">5</td><td class="num">780</td></tr>
+          <tr><td><span class="rank top">2</span></td><td>neema</td><td class="num">5</td><td class="num">4</td><td class="num">610</td></tr>
+          <tr><td><span class="rank top">3</span></td><td>juma_k</td><td class="num">4</td><td class="num">3</td><td class="num">420</td></tr>
+          <tr class="me"><td><span class="rank">4</span></td><td>amina (you)</td><td class="num">3</td><td class="num">2</td><td class="num">240</td></tr>
+          <tr><td><span class="rank">5</span></td><td>grace</td><td class="num">2</td><td class="num">1</td><td class="num">140</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <footer class="footer">Crack the Vault · CSU/ITU07315 · Assignment I</footer>
+
+</body>
+</html>

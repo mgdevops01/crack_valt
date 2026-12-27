@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vault locked · Crack the Vault</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- PHP: this is how game.php looks when the status is "lost" (FR16).
+       Only now may the secret number appear in the page (SR5). -->
+  <header class="topbar">
+    <a href="game.html" class="brand"><span class="brand-icon"></span>CRACK THE VAULT</a>
+    <nav class="nav">
+      <a href="game.html" class="active">Play</a>
+      <a href="leaderboard.html">Leaderboard</a>
+      <span class="user">Signed in as <strong>amina</strong></span>
+      <a href="logout.php" class="btn btn-ghost btn-small">Log out</a>
+    </nav>
+  </header>
+
+  <main class="container">
+
+    <section class="page-head">
+      <h1>Unlucky, amina</h1>
+      <p>Last played 1 Dec 2026, 16:05.</p>
+    </section>
+
+    <section class="stats">
+      <div class="stat"><div class="label">Level</div><div class="value">3</div></div>
+      <div class="stat"><div class="label">Score</div><div class="value">240</div></div>
+      <div class="stat"><div class="label">Attempts left</div><div class="value">0<small> / 7</small></div></div>
+      <div class="stat"><div class="label">Vaults opened</div><div class="value">2</div></div>
+    </section>
+
+    <div class="game-grid">
+
+      <section class="card vault">
+        <h2>Vault #3 is locked</h2>
+        <p class="range">You used all <strong>7</strong> attempts.</p>
+
+        <div class="dial locked">68</div>
+
+        <p class="feedback lose">The code was 68. No points this time.</p>
+        <p class="result-note">Retrying gives you a new code and a full set of attempts.</p>
+
+        <div class="actions">
+          <form action="game.php" method="post">
+            <input type="hidden" name="action" value="retry">
+            <button type="submit" class="btn btn-primary">Retry vault</button>
+          </form>
+          <a href="leaderboard.html" class="btn btn-ghost">View leaderboard</a>
+        </div>
+      </section>
+
+      <aside class="card side">
+        <section>
+          <h3>Your guesses</h3>
+          <ul class="history">
+            <li>50 <span class="tag tag-low">too low</span></li>
+            <li>75 <span class="tag tag-high">too high</span></li>
+            <li>62 <span class="tag tag-low">too low</span></li>
+            <li>70 <span class="tag tag-high">too high</span></li>
+            <li>66 <span class="tag tag-low">too low</span></li>
+            <li>69 <span class="tag tag-high">too high</span></li>
+            <li>67 <span class="tag tag-low">too low</span></li>
+          </ul>
+        </section>
+
+        <section>
+          <p class="save-note"><span class="dot"></span>Progress is saved after every guess.</p>
+        </section>
+      </aside>
+
+    </div>
+  </main>
+
+  <footer class="footer">Crack the Vault · CSU/ITU07315 · Assignment I</footer>
+
+</body>
+</html>
