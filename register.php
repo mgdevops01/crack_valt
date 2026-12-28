@@ -1,0 +1,141 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/game_functions.php';
+require_once __DIR__ . '/includes/db.php';
+
+require_guest();
+auth_start();
+
+$pdo = db_connect();
+
+$usernameInput = '';
+$errors = []; // ['username' => '...', 'password' => '...', 'confirm' => '...', 'general' => '...']
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $usernameInput = trim($_POST['username'] ?? '');
+    $password = $_POST['password'] ?? '';
+    $confirm = $_POST['confirm_password'] ?? '';
+
+    /* FR2: username 3-20 chars, letters/digits/underscore, unique case-insensitive. */
+    if (!preg_match('/^[A-Za-z0-9_]{3,20}$/', $usernameInput)) {
+        $errors['username'] = 'Username must be 3 to 20 characters: letters, digits or underscore.';
+    } else {
+        $stmt = $pdo->prepare('SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1');
+        $stmt->execute([$usernameInput]);
+        if ($stmt->fetch()) {
+            $errors['username'] = 'That username is already taken.';
+        }
+    }
+
+    /* FR2: password at least 6 characters. */
+    if (strlen($password) < 6) {
+        $errors['password'] = 'Password must be at least 6 characters.';
+    }
+
+    /* FR2: both password fields must match. */
+    if ($password !== $confirm) {
+        $errors['confirm'] = 'Passwords do not match.';
+    }
+
+    if (empty($errors)) {
+        /* FR4: create user and progress record in the same operation. */
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
+            $stmt->execute([$usernameInput, $passwordHash]);
+            $userId = (int) $pdo->lastInsertId();
+
+            $settings = get_level_settings(1);
+            $secret = random_int(1, (int) $settings['upper']);
+            $stmt = $pdo->prepare(
+                'INSERT INTO game_progress
+                     (user_id, level, score, vaults_opened, secret_number, attempts_used, guess_history, status, last_played)
+                 VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
+            );
+            $stmt->execute([$userId, $secret, '[]'::jsonb, 'playing']);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            $errors['general'] = 'Account could not be created. Please try again.';
+        }
+
+        if (empty($errors)) {
+            set_flash('Account created. You can log in now.'); // FR4
+            header('Location: login.php');
+            exit;
+        }
+    }
+}
+
+$usernameValue = htmlspecialchars($usernameInput, ENT_QUOTES, 'UTF-8');
+$usernameInvalidClass = isset($errors['username']) ? ' is-invalid' : '';
+$passwordInvalidClass = isset($errors['password']) || isset($errors['confirm']) ? ' is-invalid' : '';
+$usernameError = $errors['username'] ?? '';
+$passwordError = $errors['password'] ?? '';
+$confirmError = $errors['confirm'] ?? '';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register · Crack the Vault</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <a href="login.php" class="brand"><span class="brand-icon"></span>CRACK THE VAULT</a>
+    <nav class="nav">
+      <a href="login.php">Log in</a>
+      <a href="register.php" class="active">Register</a>
+    </nav>
+  </header>
+
+  <main class="auth-wrap">
+    <div class="card auth-card">
+      <div class="auth-mark" aria-hidden="true"></div>
+      <h1>Join the crew</h1>
+      <p class="subtitle">Create an account to start cracking vaults.</p>
+
+      <form action="register.php" method="post">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" value="<?= $usernameValue ?>"<?= $usernameInvalidClass ?> required minlength="3" maxlength="20" autocomplete="username">
+          <div class="hint">3 to 20 characters: letters, digits or underscore.</div>
+          <?php if ($usernameError): ?>
+            <div class="field-error"><?= htmlspecialchars($usernameError, ENT_QUOTES, 'UTF-8') ?></div>
+          <?php endif; ?>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required minlength="6" autocomplete="new-password" class="<?= isset($errors['password']) ? 'is-invalid' : '' ?>">
+          <div class="hint">At least 6 characters.</div>
+          <?php if ($passwordError): ?>
+            <div class="field-error"><?= htmlspecialchars($passwordError, ENT_QUOTES, 'UTF-8') ?></div>
+          <?php endif; ?>
+        </div>
+
+        <div class="field">
+          <label for="confirm_password">Confirm password</label>
+          <input type="password" id="confirm_password" name="confirm_password" required minlength="6" autocomplete="new-password" class="<?= isset($errors['confirm']) ? 'is-invalid' : '' ?>">
+          <?php if ($confirmError): ?>
+            <div class="field-error"><?= htmlspecialchars($confirmError, ENT_QUOTES, 'UTF-8') ?></div>
+          <?php endif; ?>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      </form>
+
+      <p class="auth-footer">Already have an account? <a href="login.php">Log in</a></p>
+    </div>
+  </main>
+
+  <footer class="footer">Crack the Vault · CSU/ITU07315 · Assignment I</footer>
+
+</body>
+</html>
