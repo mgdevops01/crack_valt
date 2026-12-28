@@ -4,33 +4,39 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/db.php';
 
+/* Only people who are not logged in can see the login page. */
 require_guest();
 auth_start();
 
 $pdo = db_connect();
 
-$flash = get_flash(); // FR4 / FR10 flash message
+/* Show a flash message if there is one (for example after registering). */
+$flash = get_flash();
 $loginError = false;
+
+/* Pre-fill the username from the "remember me" cookie, if set. */
 $usernameInput = $_COOKIE['remember_username'] ?? '';
 $rememberChecked = ($usernameInput !== '') ? ' checked' : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    /* Get the values the user typed into the form. */
     $usernameInput = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $remember = !empty($_POST['remember']);
 
-    /* FR5: look up the user case-insensitively and verify the password. */
+    /* Look up the user by username (ignoring case). */
     $stmt = $pdo->prepare('SELECT id, username, password_hash FROM users WHERE lower(username) = lower(?) LIMIT 1');
     $stmt->execute([$usernameInput]);
     $user = $stmt->fetch();
 
+    /* Check the password using password_verify(). */
     if ($user && password_verify($password, $user['password_hash'])) {
-        /* FR6: regenerate session id, store user id and username. */
+        /* Login succeeded: start a fresh session and remember the user. */
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['username'] = $user['username'];
 
-        /* FR7: remember-me cookie (username only, 30 days). */
+        /* If "remember me" was ticked, save the username in a cookie for 30 days. */
         if ($remember) {
             setcookie('remember_username', $user['username'], time() + REMEMBER_COOKIE_LIFETIME, '/');
         } else {
@@ -41,10 +47,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    /* Any failure shows the single generic message (FR5). */
+    /* Login failed: show a generic message (never say which part was wrong). */
     $loginError = true;
 }
 
+/* Escape the username so it is safe to print in the HTML form. */
 $usernameValue = htmlspecialchars($usernameInput, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>

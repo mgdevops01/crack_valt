@@ -4,33 +4,37 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
 
 /**
- * Return the settings for a given level.
+ * Get the settings for a level.
  *
- * Levels 1 to 3 come from the fixed associative array in config.php.
- * From level 4 onward the upper limit and the number of attempts are
- * calculated with the formula:
- *     upper     = 100 * (n - 2)
- *     attempts  = floor(log2(upper)) + 1
+ * Levels 1 to 3 are defined in config.php. From level 4 onwards,
+ * we calculate the range and attempts using the game formula:
+ *   upper     = 100 * (level - 2)
+ *   attempts  = floor(log2(upper)) + 1
  *
- * @param int $level The level number (>= 1).
+ * @param int $level The level number (1 or higher).
  * @return array ['upper' => int, 'attempts' => int]
  */
 function get_level_settings(int $level): array {
     global $LEVELS;
+
     if (isset($LEVELS[$level])) {
         return $LEVELS[$level];
     }
+
     $upper = 100 * ($level - 2);
     $attempts = (int) floor(log($upper, 2)) + 1;
+
     return ['upper' => $upper, 'attempts' => $attempts];
 }
 
 /**
- * Start a new vault for the given progress record: pick a secret number
- * with random_int(), reset attempts and guess history, set status to
- * playing. The secret is stored server-side only (SR5).
+ * Start a new vault for a player.
  *
- * @param array $progress The progress record (modified in place).
+ * Picks a secret number using random_int(), resets the attempt count
+ * and guess history, and sets the vault status to "playing".
+ * The secret number stays on the server only.
+ *
+ * @param array $progress The player's progress record (updated here).
  * @return void
  */
 function start_new_vault(array &$progress): void {
@@ -42,15 +46,15 @@ function start_new_vault(array &$progress): void {
 }
 
 /**
- * Validate and process a single guess against the current vault.
+ * Check one guess against the current vault.
  *
- * A guess is valid only if it is a whole number inside the current range
- * and has not already been tried (Section 3.2). Invalid guesses are
- * rejected without consuming an attempt. A correct guess opens the vault
- * and awards points; a wrong guess consumes an attempt and records
- * "too high" or "too low". When the last attempt is used the vault locks.
+ * - A guess outside the allowed range is rejected (no attempt used).
+ * - A guess already tried is rejected (no attempt used).
+ * - A correct guess opens the vault and awards points.
+ * - A wrong guess uses one attempt and says "too high" or "too low".
+ * - If the last attempt is used, the vault locks.
  *
- * @param array  $progress The progress record (modified in place).
+ * @param array  $progress The player's progress record (updated here).
  * @param int    $guess    The player's guess.
  * @return array ['valid' => bool, 'message' => string, 'class' => string]
  */
@@ -60,7 +64,7 @@ function process_guess(array &$progress, int $guess): array {
     $attemptsAllowed = (int) $settings['attempts'];
     $secret = (int) $progress['secret_number'];
 
-    /* Reject out-of-range guesses without consuming an attempt. */
+    /* Reject guesses outside the allowed range without using an attempt. */
     if ($guess < 1 || $guess > $upper) {
         return [
             'valid'  => false,
@@ -69,7 +73,7 @@ function process_guess(array &$progress, int $guess): array {
         ];
     }
 
-    /* Reject already-tried guesses without consuming an attempt. */
+    /* Reject guesses the player already tried without using an attempt. */
     $history = (array) json_decode((string) ($progress['guess_history'] ?? '[]'), true);
     foreach ($history as $entry) {
         if ((int) ($entry['guess'] ?? 0) === $guess) {
@@ -81,11 +85,11 @@ function process_guess(array &$progress, int $guess): array {
         }
     }
 
-    /* Valid guess: consume one attempt. */
+    /* This is a valid guess, so use one attempt. */
     $progress['attempts_used'] = (int) $progress['attempts_used'] + 1;
     $used = (int) $progress['attempts_used'];
 
-    /* Correct guess opens the vault (rule 5, Section 3.2). */
+    /* Correct guess: open the vault and give points. */
     if ($guess === $secret) {
         $history[] = ['guess' => $guess, 'result' => 'correct'];
         $progress['guess_history'] = json_encode($history);
@@ -100,7 +104,7 @@ function process_guess(array &$progress, int $guess): array {
         ];
     }
 
-    /* Wrong guess: record too high / too low. */
+    /* Wrong guess: record whether it was too high or too low. */
     if ($guess > $secret) {
         $result = 'too high';
         $class = 'high';
@@ -113,7 +117,7 @@ function process_guess(array &$progress, int $guess): array {
     $history[] = ['guess' => $guess, 'result' => $result];
     $progress['guess_history'] = json_encode($history);
 
-    /* If the last attempt was used without success, the vault locks (rule 6). */
+    /* If all attempts are used up, the vault locks. */
     if ($used >= $attemptsAllowed) {
         $progress['status'] = 'lost';
         return [
@@ -131,18 +135,21 @@ function process_guess(array &$progress, int $guess): array {
 }
 
 /**
- * Persist the progress record to the database after every state change
- * (Section 3.4). Uses a PDO prepared statement with bound parameters (SR1).
+ * Save the player's progress to the database.
+ *
+ * Uses a prepared statement with bound parameters so user data
+ * cannot be used for SQL injection.
  *
  * @param PDO  $pdo      Database connection.
- * @param int  $userId   Owner of the record.
- * @param array $progress Progress record to save.
+ * @param int  $userId   The player's id.
+ * @param array $progress The player's progress record.
  * @return void
  */
 function save_progress(PDO $pdo, int $userId, array $progress): void {
     $history = is_array($progress['guess_history'])
         ? json_encode($progress['guess_history'])
         : (string) $progress['guess_history'];
+
     $stmt = $pdo->prepare(
         'UPDATE game_progress
            SET level = ?,

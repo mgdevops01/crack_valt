@@ -1,41 +1,43 @@
 <?php
 declare(strict_types=1);
 
+/* Show all PHP errors so we can spot mistakes while developing. */
 ini_set('display_errors', '1');
 ini_set('display_startup_errors', '1');
 error_reporting(E_ALL);
 
 /* =========================================================
    Crack the Vault — configuration
-   Database credentials and level settings live here only.
+   Database settings and game settings live in this one file.
    ========================================================= */
 
-/* Database (PostgreSQL via PDO) */
+/* Database connection details for PostgreSQL (used with PDO). */
 define('DB_DSN', 'pgsql:host=localhost;port=5432;dbname=crack_the_vault');
 define('DB_USER', 'postgres');
 define('DB_PASS', 'postgres');
 
-/* Scoring constants (CQ3: no magic numbers in page files) */
+/* Scoring rules: 100 points for opening a vault, plus 20 points
+   for every attempt left over. */
 define('BASE_POINTS', 100);
 define('POINTS_PER_UNUSED_ATTEMPT', 20);
 
-/* "Remember my username" cookie lifetime: 30 days (CQ3, FR7) */
+/* "Remember my username" cookie lasts for 30 days. */
 define('REMEMBER_COOKIE_LIFETIME', 30 * 24 * 60 * 60);
 
-/* Session flash message key */
+/* Key used to store a one-time flash message in the session. */
 define('FLASH_KEY', 'ctv_flash');
 
-/* Level settings: levels 1 to 3 are defined here as an associative array.
-   From level 4 onward, upper limit and attempts are calculated with the
-   formula in game_functions.php (Section 3.1). */
+/* Level settings for levels 1 to 3.
+   Each level has an upper limit (the biggest possible secret number)
+   and the number of attempts allowed. */
 $LEVELS = [
     1 => ['upper' => 10,  'attempts' => 4],
     2 => ['upper' => 50,  'attempts' => 6],
     3 => ['upper' => 100, 'attempts' => 7],
 ];
 
-/* SR7: convert uncaught exceptions (including PDO) into a generic message
-   so SQL errors and file paths never leak to the browser. */
+/* If something unexpected goes wrong, show a friendly error page
+   instead of raw error messages (which could leak secrets). */
 set_exception_handler(function (\Throwable $e) {
     http_response_code(500);
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Error · Crack the Vault</title><link rel="stylesheet" href="css/style.css"></head><body><main class="container"><section class="page-head"><h1>Something went wrong</h1><p>A server error occurred. Please try again later.</p></section></main></body></html>';

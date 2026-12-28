@@ -4,15 +4,19 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/db.php';
 
+/* Only logged-in users can see the leaderboard. */
 require_login();
 auth_start();
 
 $pdo = db_connect();
 $userId = (int) $_SESSION['user_id'];
 $username = $_SESSION['username'];
+
+/* Escape the username so it is safe to print in the HTML. */
 $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
 
-/* All players ordered by score, then level, then username (FR19). */
+/* Get every player joined with their progress, ordered by
+   score (highest first), then level (highest first), then username. */
 $stmt = $pdo->prepare(
     'SELECT u.username, gp.level, gp.vaults_opened, gp.score
        FROM users u
@@ -22,7 +26,8 @@ $stmt = $pdo->prepare(
 $stmt->execute();
 $rows = $stmt->fetchAll();
 
-/* Assign ranks (no ties) and find the logged-in player's rank (FR21). */
+/* Give each player a rank number. No two players share the same rank.
+   Also remember the logged-in player's rank and score. */
 $ranked = [];
 $myRank = null;
 $myScore = null;
@@ -44,10 +49,11 @@ foreach ($rows as $row) {
     }
 }
 
-/* Top ten for the table (FR19, FR20). */
+/* Only show the top ten players in the table. */
 $topTen = array_slice($ranked, 0, 10);
 
-/* If the player is not in the top ten, fetch their own row for the my-rank box. */
+/* If the player is not in the top ten, fetch their own score
+   so we can still show their rank in the "my rank" box. */
 if ($myRank === null) {
     $stmt = $pdo->prepare(
         'SELECT gp.level, gp.vaults_opened, gp.score
@@ -57,10 +63,8 @@ if ($myRank === null) {
     $stmt->execute([$userId]);
     $mine = $stmt->fetch();
     if ($mine) {
-        $myRank   = $position + 1; // below the top ten shown
+        $myRank   = $position + 1;
         $myScore  = (int) $mine['score'];
-        $myLevel  = (int) $mine['level'];
-        $myVaults = (int) $mine['vaults_opened'];
     } else {
         $myRank   = null;
         $myScore  = 0;

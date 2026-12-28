@@ -5,6 +5,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/game_functions.php';
 require_once __DIR__ . '/includes/db.php';
 
+/* Only logged-in users can play the game. */
 require_login();
 auth_start();
 
@@ -12,22 +13,24 @@ $pdo = db_connect();
 $userId = (int) $_SESSION['user_id'];
 $username = $_SESSION['username'];
 
-/* Read and consume guess feedback from the Post/Redirect/Get cycle (FR15). */
+/* Read any feedback message left over from the last guess,
+   then remove it so it is shown only once. */
 $feedback = $_SESSION['ctv_feedback'] ?? null;
 unset($_SESSION['ctv_feedback']);
 
-/* Load the player's saved state from the database on every request (FR11). */
+/* Load the player's saved game state from the database. */
 $stmt = $pdo->prepare('SELECT * FROM game_progress WHERE user_id = ?');
 $stmt->execute([$userId]);
 $progress = $stmt->fetch();
 
+/* If the player has no progress record yet, create one starting at level 1. */
 if (!$progress) {
     $settings = get_level_settings(1);
     $secret = random_int(1, (int) $settings['upper']);
     $stmt = $pdo->prepare(
         'INSERT INTO game_progress
              (user_id, level, score, vaults_opened, secret_number, attempts_used, guess_history, status, last_played)
-         VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
+          VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
     );
     $stmt->execute([$userId, $secret, '[]'::jsonb, 'playing']);
     $stmt = $pdo->prepare('SELECT * FROM game_progress WHERE user_id = ?');
@@ -35,6 +38,7 @@ if (!$progress) {
     $progress = $stmt->fetch();
 }
 
+/* Pull out the saved values we need to show on the page. */
 $level = (int) $progress['level'];
 $score = (int) $progress['score'];
 $vaultsOpened = (int) $progress['vaults_opened'];
@@ -48,16 +52,18 @@ $upper = (int) $settings['upper'];
 $attemptsAllowed = (int) $settings['attempts'];
 $attemptsLeft = $attemptsAllowed - $attemptsUsed;
 
+/* Turn the stored guess history (JSON text) back into a PHP array. */
 $history = (array) json_decode((string) ($progress['guess_history'] ?? '[]'), true);
 
 /* ----------------------------------------------------------------
-   POST actions: guess / next_level / retry (SR6: only via POST).
-   Post/Redirect:Get (FR15) so refreshing never resubmits.
+   Handle form submissions: guess, next_level, or retry.
+   We use POST then redirect so refreshing the page never resubmits.
    ---------------------------------------------------------------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'guess') {
+        /* Make sure the guess is a whole number. */
         $guess = filter_input(INPUT_POST, 'guess', FILTER_VALIDATE_INT);
         if ($guess === false || $guess === null) {
             $_SESSION['ctv_feedback'] = [
@@ -65,6 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'class'   => '',
             ];
         } else {
+            /* Check the guess and save the updated state. */
             $result = process_guess($progress, $guess);
             save_progress($pdo, $userId, $progress);
             $_SESSION['ctv_feedback'] = [
@@ -76,7 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    if ($action === 'next_level' && $status === 'won') { // FR17
+    /* Move to the next vault (only allowed after winning). */
+    if ($action === 'next_level' && $status === 'won') {
         $progress['level'] = $level + 1;
         start_new_vault($progress);
         save_progress($pdo, $userId, $progress);
@@ -84,7 +92,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    if ($action === 'retry' && $status === 'lost') { // FR17
+    /* Try the same vault again with a new secret (only allowed after losing). */
+    if ($action === 'retry' && $status === 'lost') {
         start_new_vault($progress);
         save_progress($pdo, $userId, $progress);
         header('Location: game.php');
@@ -92,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-/* FR12: last played formatted "28 Nov 2026, 19:42". */
+/* Work out what text to show for "Last played". */
 function last_played_text(string $lastPlayed, array $history, string $status): string {
     $hasGuessed = !empty($history);
     if ($status === 'playing' && !$hasGuessed) {
@@ -104,7 +113,7 @@ function last_played_text(string $lastPlayed, array $history, string $status): s
 
 $playedText = last_played_text($lastPlayed, $history, $status);
 
-/* Points for the most recent win (displayed on the won screen). */
+/* Work out the points earned for the win screen. */
 $pointsEarned = 0;
 $unusedAttempts = 0;
 if ($status === 'won') {
@@ -112,12 +121,12 @@ if ($status === 'won') {
     $pointsEarned = BASE_POINTS + POINTS_PER_UNUSED_ATTEMPT * $unusedAttempts;
 }
 
-/* Next level range/attempts shown after a win (FR16). */
+/* Work out the range and attempts for the next level (shown after a win). */
 $nextSettings = get_level_settings($level + 1);
 $nextUpper = (int) $nextSettings['upper'];
 $nextAttempts = (int) $nextSettings['attempts'];
 
-/* Escaped username for HTML output (SR2). */
+/* Escape the username so it is safe to print in the HTML. */
 $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
@@ -143,6 +152,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
   <main class="container">
 
     <?php if ($status === 'won'): ?>
+      <!-- The player just opened the vault. Show the win screen. -->
       <section class="page-head">
         <h1>Nice work, <?= $escUser ?></h1>
         <p>Last played <?= htmlspecialchars($playedText, ENT_QUOTES, 'UTF-8') ?>.</p>
@@ -201,6 +211,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
       </div>
 
     <?php elseif ($status === 'lost'): ?>
+      <!-- The player used all attempts without finding the code. Show the lose screen. -->
       <section class="page-head">
         <h1>Unlucky, <?= $escUser ?></h1>
         <p>Last played <?= htmlspecialchars($playedText, ENT_QUOTES, 'UTF-8') ?>.</p>
@@ -255,7 +266,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
       </div>
 
     <?php else: ?>
-      <!-- status === 'playing': vault in play (FR11, FR13, FR14) -->
+      <!-- The vault is still being played. Show the normal game screen. -->
       <section class="page-head">
         <h1>Welcome back, <?= $escUser ?></h1>
         <p>Last played <?= htmlspecialchars($playedText, ENT_QUOTES, 'UTF-8') ?>. Your progress has been restored.</p>

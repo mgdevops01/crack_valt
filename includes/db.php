@@ -4,9 +4,11 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
 
 /**
- * Open a PDO connection to PostgreSQL.
- * Exceptions are enabled (SR7). Emulated prepares are disabled so real
- * prepared statements are used (SR1).
+ * Open a connection to the PostgreSQL database using PDO.
+ *
+ * We turn on exceptions so database errors are easy to catch,
+ * and we turn off emulated prepares so real prepared statements
+ * are used (this protects against SQL injection).
  *
  * @return PDO
  */

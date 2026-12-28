@@ -5,23 +5,26 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/game_functions.php';
 require_once __DIR__ . '/includes/db.php';
 
+/* Only people who are not logged in can see the register page. */
 require_guest();
 auth_start();
 
 $pdo = db_connect();
 
 $usernameInput = '';
-$errors = []; // ['username' => '...', 'password' => '...', 'confirm' => '...', 'general' => '...']
+$errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    /* Get the values the user typed into the form. */
     $usernameInput = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $confirm = $_POST['confirm_password'] ?? '';
 
-    /* FR2: username 3-20 chars, letters/digits/underscore, unique case-insensitive. */
+    /* Check the username: 3 to 20 characters, letters/digits/underscore only. */
     if (!preg_match('/^[A-Za-z0-9_]{3,20}$/', $usernameInput)) {
         $errors['username'] = 'Username must be 3 to 20 characters: letters, digits or underscore.';
     } else {
+        /* Make sure no other user already has this username (ignoring case). */
         $stmt = $pdo->prepare('SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1');
         $stmt->execute([$usernameInput]);
         if ($stmt->fetch()) {
@@ -29,50 +32,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    /* FR2: password at least 6 characters. */
+    /* Check the password is at least 6 characters long. */
     if (strlen($password) < 6) {
         $errors['password'] = 'Password must be at least 6 characters.';
     }
 
-    /* FR2: both password fields must match. */
+    /* Check both password fields match. */
     if ($password !== $confirm) {
         $errors['confirm'] = 'Passwords do not match.';
     }
 
     if (empty($errors)) {
-        /* FR4: create user and progress record in the same operation. */
+        /* All checks passed: create the user account. */
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
         $pdo->beginTransaction();
         try {
+            /* Add the user to the users table. */
             $stmt = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
             $stmt->execute([$usernameInput, $passwordHash]);
             $userId = (int) $pdo->lastInsertId();
 
+            /* Add a matching progress record starting at level 1 with a new vault. */
             $settings = get_level_settings(1);
             $secret = random_int(1, (int) $settings['upper']);
             $stmt = $pdo->prepare(
                 'INSERT INTO game_progress
                      (user_id, level, score, vaults_opened, secret_number, attempts_used, guess_history, status, last_played)
-                 VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
+                  VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
             );
             $stmt->execute([$userId, $secret, '[]'::jsonb, 'playing']);
+
             $pdo->commit();
         } catch (\Throwable $e) {
+            /* If anything fails, undo all changes. */
             $pdo->rollBack();
             $errors['general'] = 'Account could not be created. Please try again.';
         }
 
         if (empty($errors)) {
-            set_flash('Account created. You can log in now.'); // FR4
+            /* Show a success message on the login page. */
+            set_flash('Account created. You can log in now.');
             header('Location: login.php');
             exit;
         }
     }
 }
 
+/* Prepare values to show in the HTML form (escaped so they are safe to print). */
 $usernameValue = htmlspecialchars($usernameInput, ENT_QUOTES, 'UTF-8');
 $usernameInvalidClass = isset($errors['username']) ? ' is-invalid' : '';
-$passwordInvalidClass = isset($errors['password']) || isset($errors['confirm']) ? ' is-invalid' : '';
 $usernameError = $errors['username'] ?? '';
 $passwordError = $errors['password'] ?? '';
 $confirmError = $errors['confirm'] ?? '';
