@@ -1,6 +1,6 @@
 -- =========================================================
 -- Crack the Vault — database schema (PostgreSQL 16)
--- Run this once to create the tables and seed sample data.
+-- Run this once to create the tables.
 -- =========================================================
 
 CREATE TABLE IF NOT EXISTS users (
@@ -26,37 +26,3 @@ CREATE TABLE IF NOT EXISTS game_progress (
                    CHECK (status IN ('playing', 'won', 'lost')),
     last_played    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
--- =========================================================
--- Sample players with different scores (for leaderboard testing).
--- Passwords are bcrypt hashes of "password123" generated with
--- PHP's password_hash(). Replace or extend as needed.
--- =========================================================
-INSERT INTO users (username, password_hash) VALUES
-    ('baraka',  '$2y$10$K7pL2mN8vQ3wX9yZ0aB1cDeFgHiJkLmNoPqRsTuVwXyZ123456789'),
-    ('neema',   '$2y$10$K7pL2mN8vQ3wX9yZ0aB1cDeFgHiJkLmNoPqRsTuVwXyZ123456789'),
-    ('juma_k',  '$2y$10$K7pL2mN8vQ3wX9yZ0aB1cDeFgHiJkLmNoPqRsTuVwXyZ123456789'),
-    ('amina',   '$2y$10$K7pL2mN8vQ3wX9yZ0aB1cDeFgHiJkLmNoPqRsTuVwXyZ123456789'),
-    ('grace',   '$2y$10$K7pL2mN8vQ3wX9yZ0aB1cDeFgHiJkLmNoPqRsTuVwXyZ123456789')
-ON CONFLICT (lower(username)) DO NOTHING;
-
--- Progress records for the sample players.
-INSERT INTO game_progress (user_id, level, score, vaults_opened, attempts_used, guess_history, status, last_played)
-SELECT id, 6, 780, 5, 0, '[]'::jsonb, 'playing', NOW() FROM users WHERE username = 'baraka'
-ON CONFLICT (user_id) DO NOTHING;
-
-INSERT INTO game_progress (user_id, level, score, vaults_opened, attempts_used, guess_history, status, last_played)
-SELECT id, 5, 610, 4, 0, '[]'::jsonb, 'playing', NOW() FROM users WHERE username = 'neema'
-ON CONFLICT (user_id) DO NOTHING;
-
-INSERT INTO game_progress (user_id, level, score, vaults_opened, attempts_used, guess_history, status, last_played)
-SELECT id, 4, 420, 3, 0, '[]'::jsonb, 'playing', NOW() FROM users WHERE username = 'juma_k'
-ON CONFLICT (user_id) DO NOTHING;
-
-INSERT INTO game_progress (user_id, level, score, vaults_opened, attempts_used, guess_history, status, last_played)
-SELECT id, 3, 240, 2, 0, '[]'::jsonb, 'playing', NOW() FROM users WHERE username = 'amina'
-ON CONFLICT (user_id) DO NOTHING;
-
-INSERT INTO game_progress (user_id, level, score, vaults_opened, attempts_used, guess_history, status, last_played)
-SELECT id, 2, 140, 1, 0, '[]'::jsonb, 'playing', NOW() FROM users WHERE username = 'grace'
-ON CONFLICT (user_id) DO NOTHING;
