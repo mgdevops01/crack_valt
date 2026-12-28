@@ -1,7 +1,3 @@
--- =========================================================
--- Crack the Vault — database schema (PostgreSQL 16)
--- Run this once to create the tables.
--- =========================================================
 
 CREATE TABLE IF NOT EXISTS users (
     id             SERIAL PRIMARY KEY,
