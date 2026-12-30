@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/db.php';
 require_login();
 auth_start();
 
-$pdo = db_connect();
+$conn = db_connect();
 $userId = (int) $_SESSION['user_id'];
 $username = $_SESSION['username'];
 
@@ -17,14 +17,14 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
 
 /* Get every player joined with their progress, ordered by
    score (highest first), then level (highest first), then username. */
-$stmt = $pdo->prepare(
+$result = pg_query(
+    $conn,
     'SELECT u.username, gp.level, gp.vaults_opened, gp.score
        FROM users u
        JOIN game_progress gp ON gp.user_id = u.id
       ORDER BY gp.score DESC, gp.level DESC, u.username ASC'
 );
-$stmt->execute();
-$rows = $stmt->fetchAll();
+$rows = pg_fetch_all($result) ?: [];
 
 /* Give each player a rank number. No two players share the same rank.
    Also remember the logged-in player's rank and score. */
@@ -55,13 +55,14 @@ $topTen = array_slice($ranked, 0, 10);
 /* If the player is not in the top ten, fetch their own score
    so we can still show their rank in the "my rank" box. */
 if ($myRank === null) {
-    $stmt = $pdo->prepare(
+    $result = pg_query_params(
+        $conn,
         'SELECT gp.level, gp.vaults_opened, gp.score
            FROM game_progress gp
-          WHERE gp.user_id = ?'
+          WHERE gp.user_id = $1',
+        [$userId]
     );
-    $stmt->execute([$userId]);
-    $mine = $stmt->fetch();
+    $mine = pg_fetch_assoc($result);
     if ($mine) {
         $myRank   = $position + 1;
         $myScore  = (int) $mine['score'];

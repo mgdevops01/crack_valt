@@ -140,36 +140,37 @@ function process_guess(array &$progress, int $guess): array {
  * Uses a prepared statement with bound parameters so user data
  * cannot be used for SQL injection.
  *
- * @param PDO  $pdo      Database connection.
+ * @param resource $conn  Database connection.
  * @param int  $userId   The player's id.
  * @param array $progress The player's progress record.
  * @return void
  */
-function save_progress(PDO $pdo, int $userId, array $progress): void {
+function save_progress($conn, int $userId, array $progress): void {
     $history = is_array($progress['guess_history'])
         ? json_encode($progress['guess_history'])
         : (string) $progress['guess_history'];
 
-    $stmt = $pdo->prepare(
+    pg_query_params(
+        $conn,
         'UPDATE game_progress
-           SET level = ?,
-               score = ?,
-               vaults_opened = ?,
-               secret_number = ?,
-               attempts_used = ?,
-               guess_history = ?::jsonb,
-               status = ?,
+           SET level = $1,
+               score = $2,
+               vaults_opened = $3,
+               secret_number = $4,
+               attempts_used = $5,
+               guess_history = $6::jsonb,
+               status = $7,
                last_played = NOW()
-         WHERE user_id = ?'
+         WHERE user_id = $8',
+        [
+            $progress['level'],
+            $progress['score'],
+            $progress['vaults_opened'],
+            $progress['secret_number'],
+            $progress['attempts_used'],
+            $history,
+            $progress['status'],
+            $userId,
+        ]
     );
-    $stmt->execute([
-        $progress['level'],
-        $progress['score'],
-        $progress['vaults_opened'],
-        $progress['secret_number'],
-        $progress['attempts_used'],
-        $history,
-        $progress['status'],
-        $userId,
-    ]);
 }

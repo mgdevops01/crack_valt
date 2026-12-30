@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/db.php';
 require_guest();
 auth_start();
 
-$pdo = db_connect();
+$conn = db_connect();
 
 /* Show a flash message if there is one (for example after registering). */
 $flash = get_flash();
@@ -25,9 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $remember = !empty($_POST['remember']);
 
     /* Look up the user by username (ignoring case). */
-    $stmt = $pdo->prepare('SELECT id, username, password_hash FROM users WHERE lower(username) = lower(?) LIMIT 1');
-    $stmt->execute([$usernameInput]);
-    $user = $stmt->fetch();
+    $result = pg_query_params(
+        $conn,
+        'SELECT id, username, password_hash FROM users WHERE lower(username) = lower($1) LIMIT 1',
+        [$usernameInput]
+    );
+    $user = pg_fetch_assoc($result);
 
     /* Check the password using password_verify(). */
     if ($user && password_verify($password, $user['password_hash'])) {

@@ -9,7 +9,7 @@ require_once __DIR__ . '/includes/db.php';
 require_guest();
 auth_start();
 
-$pdo = db_connect();
+$conn = db_connect();
 
 $usernameInput = '';
 $errors = [];
@@ -25,9 +25,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors['username'] = 'Username must be 3 to 20 characters: letters, digits or underscore.';
     } else {
         /* Make sure no other user already has this username (ignoring case). */
-        $stmt = $pdo->prepare('SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1');
-        $stmt->execute([$usernameInput]);
-        if ($stmt->fetch()) {
+        $result = pg_query_params(
+            $conn,
+            'SELECT id FROM users WHERE lower(username) = lower($1) LIMIT 1',
+            [$usernameInput]
+        );
+        if (pg_fetch_assoc($result)) {
             $errors['username'] = 'That username is already taken.';
         }
     }
@@ -46,27 +49,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         /* All checks passed: create the user account. */
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
-        $pdo->beginTransaction();
+        pg_query($conn, 'BEGIN');
         try {
             /* Add the user to the users table. */
-            $stmt = $pdo->prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)');
-            $stmt->execute([$usernameInput, $passwordHash]);
-            $userId = (int) $pdo->lastInsertId();
+            $result = pg_query_params(
+                $conn,
+                'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id',
+                [$usernameInput, $passwordHash]
+            );
+            $row = pg_fetch_assoc($result);
+            $userId = (int) $row['id'];
 
             /* Add a matching progress record starting at level 1 with a new vault. */
             $settings = get_level_settings(1);
             $secret = random_int(1, (int) $settings['upper']);
-            $stmt = $pdo->prepare(
+            pg_query_params(
+                $conn,
                 'INSERT INTO game_progress
                      (user_id, level, score, vaults_opened, secret_number, attempts_used, guess_history, status, last_played)
-                  VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
+                 VALUES ($1, 1, 0, 0, $2, 0, $3::jsonb, $4, NOW())',
+                [$userId, $secret, '[]', 'playing']
             );
-            $stmt->execute([$userId, $secret, '[]'::jsonb, 'playing']);
 
-            $pdo->commit();
+            pg_query($conn, 'COMMIT');
         } catch (\Throwable $e) {
             /* If anything fails, undo all changes. */
-            $pdo->rollBack();
+            pg_query($conn, 'ROLLBACK');
             $errors['general'] = 'Account could not be created. Please try again.';
         }
 

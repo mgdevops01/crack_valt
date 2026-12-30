@@ -11,10 +11,29 @@ error_reporting(E_ALL);
    Database settings and game settings live in this one file.
    ========================================================= */
 
-/* Database connection details for PostgreSQL (used with PDO). */
-define('DB_DSN', 'pgsql:host=localhost;port=5432;dbname=crack_the_vault');
+/* Database connection details for PostgreSQL (used with PDO - disabled for pg_connect migration). */
+/* define('DB_DSN', 'pgsql:host=localhost;port=5432;dbname=crack_the_vault'); */
+/* define('DB_USER', 'postgres'); */
+/* define('DB_PASS', 'heartcode'); */
+
+/* Database connection details for PostgreSQL (used with pg_connect). */
+define('DB_HOST', 'localhost');
+define('DB_PORT', '5432');
+define('DB_NAME', 'crack_the_vault');
 define('DB_USER', 'postgres');
-define('DB_PASS', 'postgres');
+define('DB_PASS', 'heartcode');
+
+define(
+    'DB_CONN_STR',
+    sprintf(
+        'host=%s port=%s dbname=%s user=%s password=%s',
+        DB_HOST,
+        DB_PORT,
+        DB_NAME,
+        DB_USER,
+        DB_PASS
+    )
+);
 
 /* Scoring rules: 100 points for opening a vault, plus 20 points
    for every attempt left over. */
@@ -38,8 +57,14 @@ $LEVELS = [
 
 /* If something unexpected goes wrong, show a friendly error page
    instead of raw error messages (which could leak secrets). */
+// set_exception_handler(function (\Throwable $e) {
+//     http_response_code(500);
+//     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Error · Crack the Vault</title><link rel="stylesheet" href="css/style.css"></head><body><main class="container"><section class="page-head"><h1>Something went wrong</h1><p>A server error occurred. Please try again later.</p></section></main></body></html>';
+//     exit;
+// });
+
+
 set_exception_handler(function (\Throwable $e) {
-    http_response_code(500);
-    echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Error · Crack the Vault</title><link rel="stylesheet" href="css/style.css"></head><body><main class="container"><section class="page-head"><h1>Something went wrong</h1><p>A server error occurred. Please try again later.</p></section></main></body></html>';
+    echo '<pre>' . $e->getMessage() . '</pre>';
     exit;
 });

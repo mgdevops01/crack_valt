@@ -9,7 +9,7 @@ require_once __DIR__ . '/includes/db.php';
 require_login();
 auth_start();
 
-$pdo = db_connect();
+$conn = db_connect();
 $userId = (int) $_SESSION['user_id'];
 $username = $_SESSION['username'];
 
@@ -19,23 +19,30 @@ $feedback = $_SESSION['ctv_feedback'] ?? null;
 unset($_SESSION['ctv_feedback']);
 
 /* Load the player's saved game state from the database. */
-$stmt = $pdo->prepare('SELECT * FROM game_progress WHERE user_id = ?');
-$stmt->execute([$userId]);
-$progress = $stmt->fetch();
+$result = pg_query_params(
+    $conn,
+    'SELECT * FROM game_progress WHERE user_id = $1',
+    [$userId]
+);
+$progress = pg_fetch_assoc($result);
 
 /* If the player has no progress record yet, create one starting at level 1. */
 if (!$progress) {
     $settings = get_level_settings(1);
     $secret = random_int(1, (int) $settings['upper']);
-    $stmt = $pdo->prepare(
+    pg_query_params(
+        $conn,
         'INSERT INTO game_progress
              (user_id, level, score, vaults_opened, secret_number, attempts_used, guess_history, status, last_played)
-          VALUES (?, 1, 0, 0, ?, 0, ?::jsonb, ?, NOW())'
+         VALUES ($1, 1, 0, 0, $2, 0, $3::jsonb, $4, NOW())',
+        [$userId, $secret, '[]', 'playing']
     );
-    $stmt->execute([$userId, $secret, '[]'::jsonb, 'playing']);
-    $stmt = $pdo->prepare('SELECT * FROM game_progress WHERE user_id = ?');
-    $stmt->execute([$userId]);
-    $progress = $stmt->fetch();
+    $result = pg_query_params(
+        $conn,
+        'SELECT * FROM game_progress WHERE user_id = $1',
+        [$userId]
+    );
+    $progress = pg_fetch_assoc($result);
 }
 
 /* Pull out the saved values we need to show on the page. */
@@ -73,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             /* Check the guess and save the updated state. */
             $result = process_guess($progress, $guess);
-            save_progress($pdo, $userId, $progress);
+            save_progress($conn, $userId, $progress);
             $_SESSION['ctv_feedback'] = [
                 'message' => $result['message'],
                 'class'   => $result['class'],
@@ -87,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'next_level' && $status === 'won') {
         $progress['level'] = $level + 1;
         start_new_vault($progress);
-        save_progress($pdo, $userId, $progress);
+        save_progress($conn, $userId, $progress);
         header('Location: game.php');
         exit;
     }
@@ -95,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     /* Try the same vault again with a new secret (only allowed after losing). */
     if ($action === 'retry' && $status === 'lost') {
         start_new_vault($progress);
-        save_progress($pdo, $userId, $progress);
+        save_progress($conn, $userId, $progress);
         header('Location: game.php');
         exit;
     }
@@ -192,7 +199,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
             <?php else: ?>
               <ul class="history">
                 <?php $n = 0; foreach ($history as $entry): $n++; ?>
-                  <li><?= htmlspecialchars($entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'correct' ? 'hit' : ($entry['result'] === 'too high' ? 'high' : 'low') ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
+                  <li><?= htmlspecialchars((string) $entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'correct' ? 'hit' : ($entry['result'] === 'too high' ? 'high' : 'low') ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
                 <?php endforeach; ?>
               </ul>
             <?php endif; ?>
@@ -252,7 +259,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
             <?php else: ?>
               <ul class="history">
                 <?php $n = 0; foreach ($history as $entry): $n++; ?>
-                  <li><?= htmlspecialchars($entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'too high' ? 'high' : 'low' ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
+                  <li><?= htmlspecialchars((string) $entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'too high' ? 'high' : 'low' ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
                 <?php endforeach; ?>
               </ul>
             <?php endif; ?>
@@ -313,7 +320,7 @@ $escUser = htmlspecialchars($username, ENT_QUOTES, 'UTF-8');
             <?php else: ?>
               <ul class="history">
                 <?php $n = 0; foreach ($history as $entry): $n++; ?>
-                  <li><?= htmlspecialchars($entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'too high' ? 'high' : 'low' ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
+                  <li><?= htmlspecialchars((string) $entry['guess'], ENT_QUOTES, 'UTF-8') ?> <span class="tag tag-<?= $entry['result'] === 'too high' ? 'high' : 'low' ?>"><?= htmlspecialchars($entry['result'], ENT_QUOTES, 'UTF-8') ?></span></li>
                 <?php endforeach; ?>
               </ul>
             <?php endif; ?>
